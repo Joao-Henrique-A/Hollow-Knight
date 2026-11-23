@@ -1,14 +1,13 @@
 var express = require("express");
 var router = express.Router();
 var tentativaController = require("../controllers/tentativaController");
+var identificarUsuario = require("./identificarUsuario");
 
-router.get("/tentativas", function (req, res) {
-    if (!req.session.usuario) return res.status(401).json({ mensagem: "Faça login para continuar." });
+router.get("/tentativas", identificarUsuario, function (req, res) {
     return tentativaController.listar(req, res);
 });
 
-router.get("/tentativas/:id", function (req, res) {
-    if (!req.session.usuario) return res.status(401).json({ mensagem: "Faça login para continuar." });
+router.get("/tentativas/:id", identificarUsuario, function (req, res) {
     return tentativaController.detalhes(req, res);
 });
 

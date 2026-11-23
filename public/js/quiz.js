@@ -2,6 +2,8 @@ let perguntas = [];
 let indice = 0;
 let certas = 0;
 let erradas = 0;
+let idTentativa = null;
+let respostas = [];
 
 const telaInicial = document.getElementById("telaInicial");
 const pontuacao = document.getElementById("pontuacao");
@@ -17,10 +19,13 @@ const audio = document.getElementById("audioQuestao");
 async function enviar(url, dados) {
     const resposta = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+            "Content-Type": "application/json",
+            "X-Usuario-Id": localStorage.getItem("idUsuario") || ""
+        },
         body: JSON.stringify(dados || {})
     });
-    if (resposta.status === 401) throw new Error("Sua sessão expirou. Faça login para continuar.");
+    if (resposta.status === 401) throw new Error("Faça login para continuar.");
     const resultado = await resposta.json();
     if (!resposta.ok) throw new Error(resultado.mensagem || "Não foi possível concluir a operação.");
     return resultado;
@@ -73,6 +78,8 @@ iniciar.addEventListener("click", async () => {
     try {
         const resultado = await enviar("/quiz/iniciar");
         perguntas = resultado.perguntas;
+        idTentativa = resultado.id;
+        respostas = [];
         indice = 0;
         certas = 0;
         erradas = 0;
@@ -81,7 +88,7 @@ iniciar.addEventListener("click", async () => {
         jogo.hidden = false;
         mostrarPergunta();
     } catch (erro) {
-        if (erro.message.startsWith("Sua sessão expirou")) {
+        if (erro.message === "Faça login para continuar.") {
             window.location.href = "login.html";
             return;
         }
@@ -102,6 +109,7 @@ submeter.addEventListener("click", async () => {
     opcoes.forEach(opcao => { opcao.disabled = true; });
     try {
         const resultado = await enviar("/quiz/responder", { idPergunta: perguntas[indice].id, alternativa: escolhida.value });
+        respostas.push({ idPergunta: perguntas[indice].id, alternativa: escolhida.value });
         escolhida.labels[0].classList.add(resultado.acertou ? "text-success-with-bg" : "text-danger-with-bg");
         if (resultado.acertou) certas++;
         else erradas++;
@@ -132,7 +140,7 @@ proxima.addEventListener("click", async () => {
     feedback.textContent = "Salvando sua tentativa...";
     feedback.hidden = false;
     try {
-        const resultado = await enviar("/quiz/finalizar");
+        const resultado = await enviar("/quiz/finalizar", { idTentativa, respostas });
         window.location.href = "dashboard/dashboard.html?tentativa=" + encodeURIComponent(resultado.id);
     } catch (erro) {
         feedback.className = "feedback-resposta feedback-incorreto";

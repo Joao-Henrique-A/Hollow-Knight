@@ -2,23 +2,21 @@ let express = require("express");
 let router = express.Router();
 let perguntaController = require("../controllers/perguntaController");
 let tentativaController = require("../controllers/tentativaController");
+let identificarUsuario = require("./identificarUsuario");
 
 router.get("/perguntas", function (req, res) {
     perguntaController.listar(req, res);
 });
 
-router.post("/iniciar", function (req, res) {
-    if (!req.session.usuario) return res.status(401).json({ mensagem: "Faça login para continuar." });
+router.post("/iniciar", identificarUsuario, function (req, res) {
     return tentativaController.iniciar(req, res);
 });
 
-router.post("/responder", function (req, res) {
-    if (!req.session.usuario) return res.status(401).json({ mensagem: "Faça login para continuar." });
+router.post("/responder", identificarUsuario, function (req, res) {
     return tentativaController.responder(req, res);
 });
 
-router.post("/finalizar", function (req, res) {
-    if (!req.session.usuario) return res.status(401).json({ mensagem: "Faça login para continuar." });
+router.post("/finalizar", identificarUsuario, function (req, res) {
     return tentativaController.finalizar(req, res);
 });
 

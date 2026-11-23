@@ -25,8 +25,6 @@
             <nav>
                 <ul class="navbar">
                     <li><a href="index.html">Início</a></li>
-                    <li><a href="quiz.html">Quiz</a></li>
-                    <li><a href="dashboard/dashboard.html">Dashboard</a></li>
                     <li class="agora"><a href="login.html" aria-current="page">Login</a></li>
                     <li><a href="cadastro.html">Cadastro</a></li>
                 </ul>
@@ -112,17 +110,12 @@
             if (resposta.ok) {
                 console.log(resposta);
 
-                resposta.json().then(json => {
-                    console.log(json);
-                    console.log(JSON.stringify(json));
-                    sessionStorage.EMAIL_USUARIO = json.infoUsuario;
-                    sessionStorage.NOME_USUARIO = json.nome;
-                    sessionStorage.ID_USUARIO = json.idUsuario;
-
+                return resposta.json().then(function (usuario) {
+                    localStorage.setItem("idUsuario", usuario.idUsuario);
+                    localStorage.setItem("nomeUsuario", usuario.nome);
                     setTimeout(function () {
                         window.location = "./quiz.html";
                     }, 1000); // apenas para exibir o loading
-
                 });
 
             } else {

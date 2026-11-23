@@ -6,8 +6,6 @@
     <link rel="stylesheet" href="../styles/estilo.css">
     <link rel="stylesheet" href="../styles/dashboard.css">
     <link rel="icon" href="../assets/imgs/hollowmenu.png">
-    <script src="/vendor/chart.js/chart.umd.js" defer></script>
-    <script src="../js/dashboard.js" defer></script>
 </head>
 <body>
     <header class="header">
@@ -15,11 +13,9 @@
             <a href="../index.html" class="logo"><img src="../assets/imgs/HollowQuiz-logo.png" alt="HollowQuiz"></a>
             <nav aria-label="Navegação principal">
                 <ul class="navbar">
-                    <li><a href="../index.html">Início</a></li>
+                    <li><a href="../index_logado.html">Início</a></li>
                     <li><a href="../quiz.html">Quiz</a></li>
                     <li class="agora"><a href="dashboard.html" aria-current="page">Dashboard</a></li>
-                    <li><a href="../login.html">Login</a></li>
-                    <li><a href="../cadastro.html">Cadastro</a></li>
                 </ul>
             </nav>
         </div>
@@ -46,13 +42,6 @@
                 <article class="indicador"><p>Questões corretas</p><h2 id="questoesCorretas">—</h2><span id="aproveitamento"></span></article>
                 <article class="indicador"><p>Melhor categoria</p><h2 id="melhorCategoria">—</h2><span id="melhorCategoriaDetalhe"></span></article>
                 <article class="indicador"><p>Categoria a melhorar</p><h2 id="piorCategoria">—</h2><span id="piorCategoriaDetalhe"></span></article>
-            </section>
-
-            <section class="painel-dashboard jogos-painel">
-                <h2>Acertos por jogo</h2>
-                <div class="grafico-container grafico-jogos">
-                    <canvas id="jogos" role="img" aria-label="Gráfico de acertos por jogo"></canvas>
-                </div>
             </section>
 
             <div class="graficos-dashboard">
@@ -84,5 +73,191 @@
         </div>
     </main>
     <footer class="footer"><div class="container"><p>Um tributo ao universo de Hollow Knight.</p></div></footer>
+    <script src="/vendor/chart.js/chart.umd.js"></script>
+    <script>
+        const assuntos = ["Lore", "Personagens", "Exploração", "Combate", "Trilha Sonora"];
+        const niveis = ["Fácil", "Médio", "Difícil", "Especialista"];
+        const nomesJogos = ["Hollow Knight", "Silksong"];
+        const seletor = document.getElementById("seletorTentativa");
+        const mensagem = document.getElementById("mensagemDashboard");
+        const conteudo = document.getElementById("conteudoDashboard");
+        const graficos = {};
+        let historico = [];
+        let ultimaRequisicao = 0;
+
+        async function buscar(url) {
+            const resposta = await fetch(url, {
+                headers: { "X-Usuario-Id": localStorage.getItem("idUsuario") || "" }
+            });
+            if (resposta.status === 401) {
+                window.location.href = "../login.html";
+                throw new Error("Faça login para continuar.");
+            }
+            if (!resposta.ok) throw new Error("Não foi possível carregar os dados. Tente novamente.");
+            return resposta.json();
+        }
+
+        function dataFormatada(data) {
+            return new Date(data).toLocaleString("pt-BR", {
+                day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+            });
+        }
+
+        function agrupar(respostas, campo, nomes) {
+            return nomes.map(nome => {
+                const itens = respostas.filter(resposta => resposta[campo] === nome);
+                const acertos = itens.filter(resposta => Number(resposta.acertou) === 1).length;
+                return { nome, acertos, total: itens.length, percentual: itens.length ? acertos * 100 / itens.length : null };
+            });
+        }
+
+        function percentual(valor) {
+            return Math.round(valor) + "%";
+        }
+
+        function nomeExibido(nome) {
+            return nome === "Silksong" ? "Hollow Knight: Silksong" : nome;
+        }
+
+        function mostrarRanking(dados, maior, tituloId, detalheId) {
+            const validos = dados.filter(item => item.total > 0);
+            const titulo = document.getElementById(tituloId);
+            const detalhe = document.getElementById(detalheId);
+            if (!validos.length) {
+                titulo.textContent = "—";
+                detalhe.textContent = "Sem questões";
+                return;
+            }
+            const valores = validos.map(item => item.percentual);
+            const resultado = maior ? Math.max(...valores) : Math.min(...valores);
+            const empatados = validos.filter(item => item.percentual === resultado);
+            titulo.textContent = empatados.length > 1 ? "Empate" : nomeExibido(empatados[0].nome);
+            detalhe.textContent = empatados.length > 1
+                ? empatados.map(item => nomeExibido(item.nome)).join(" / ") + " · " + percentual(resultado)
+                : percentual(resultado) + " de acertos";
+        }
+
+        function mostrarGrafico(id, tipo, dados, cores, mostrarContagem = false) {
+            const canvas = document.getElementById(id);
+            const descricao = dados.map(item => nomeExibido(item.nome) + ": " + (item.total
+                ? (mostrarContagem ? item.acertos + "/" + item.total + " · " : "") + percentual(item.percentual)
+                : "Sem questões"));
+            canvas.setAttribute("aria-label", descricao.join("; "));
+            if (graficos[id]) graficos[id].destroy();
+
+            const radar = tipo === "radar";
+            graficos[id] = new Chart(canvas, {
+                type: tipo,
+                data: {
+                    labels: radar ? dados.map(item => [item.nome, item.total ? percentual(item.percentual) : "Sem questões"]) : descricao,
+                    datasets: [{
+                        data: dados.map(item => item.percentual),
+                        backgroundColor: radar ? "rgba(185, 168, 228, 0.3)" : cores,
+                        borderColor: radar ? "#b9a8e4" : cores,
+                        fill: radar && dados.every(item => item.total > 0),
+                        pointBackgroundColor: "#e2d8fa", pointRadius: 3, borderRadius: 5, maxBarThickness: 18
+                    }]
+                },
+                options: {
+                    ...(radar ? {} : { indexAxis: "y" }), responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: contexto => percentual(contexto.raw) } } },
+                    scales: radar ? { r: {
+                        min: 0, max: 100, ticks: { display: false, stepSize: 25 },
+                        grid: { color: "#344a62" }, angleLines: { color: "#344a62" },
+                        pointLabels: { color: "#c4d1e0", font: { size: 12 } }
+                    } } : {
+                        x: { min: 0, max: 100, grid: { color: "#344a62" }, ticks: { color: "#c4d1e0", callback: valor => valor + "%" } },
+                        y: { grid: { display: false }, ticks: { color: "#c4d1e0", font: { size: 12 } } }
+                    }
+                }
+            });
+        }
+
+        function mostrarHistorico(idSelecionado) {
+            const corpo = document.getElementById("historicoTentativas");
+            corpo.replaceChildren();
+            historico.forEach(tentativa => {
+                const linha = document.createElement("tr");
+                if (Number(tentativa.id) === Number(idSelecionado)) linha.className = "selecionada";
+                const celula = document.createElement("td");
+                const botao = document.createElement("button");
+                botao.type = "button";
+                botao.textContent = "Tentativa #" + tentativa.id;
+                botao.onclick = () => { seletor.value = tentativa.id; carregarTentativa(tentativa.id); };
+                celula.append(botao);
+                linha.append(celula);
+                [dataFormatada(tentativa.data_fim), tentativa.acertos, tentativa.total - tentativa.acertos,
+                    percentual(tentativa.acertos * 100 / tentativa.total)].forEach(valor => {
+                    const coluna = document.createElement("td");
+                    coluna.textContent = valor;
+                    linha.append(coluna);
+                });
+                corpo.append(linha);
+            });
+        }
+
+        async function carregarTentativa(id) {
+            const requisicao = ++ultimaRequisicao;
+            mensagem.hidden = false;
+            mensagem.textContent = "Carregando tentativa...";
+            conteudo.hidden = true;
+            try {
+                const dados = await buscar("/dashboard-api/tentativas/" + encodeURIComponent(id));
+                if (requisicao !== ultimaRequisicao) return;
+                const respostas = dados.respostas;
+                const porJogo = agrupar(respostas, "jogo", nomesJogos);
+                const porAssunto = agrupar(respostas, "assunto", assuntos);
+                const porNivel = agrupar(respostas, "nivel", niveis);
+                const acertos = respostas.filter(resposta => Number(resposta.acertou) === 1).length;
+                mostrarRanking(porJogo, true, "melhorJogo", "melhorJogoDetalhe");
+                mostrarRanking(porAssunto, true, "melhorCategoria", "melhorCategoriaDetalhe");
+                mostrarRanking(porAssunto, false, "piorCategoria", "piorCategoriaDetalhe");
+                document.getElementById("questoesCorretas").textContent = acertos + "/" + respostas.length;
+                document.getElementById("aproveitamento").textContent = percentual(acertos * 100 / respostas.length) + " de aproveitamento";
+                conteudo.hidden = false;
+                mostrarGrafico("dificuldades", "bar", porNivel, ["#8accc0", "#a9c9e8", "#b9a8e4", "#e3a39b"]);
+                mostrarGrafico("graficoRadar", "radar", porAssunto);
+                document.getElementById("avisoRadar").textContent = porAssunto.some(item => !item.total)
+                    ? "O preenchimento aparece quando há questões em todos os assuntos." : "";
+                mostrarHistorico(id);
+                mensagem.hidden = true;
+            } catch (erro) {
+                if (requisicao === ultimaRequisicao) {
+                    conteudo.hidden = true;
+                    mensagem.textContent = erro.message;
+                }
+            }
+        }
+
+        async function iniciarDashboard() {
+            try {
+                historico = await buscar("/dashboard-api/tentativas");
+                if (!historico.length) {
+                    mensagem.textContent = "Você ainda não concluiu nenhum quiz. ";
+                    const link = document.createElement("a");
+                    link.href = "../quiz.html";
+                    link.textContent = "Começar uma tentativa";
+                    mensagem.append(link);
+                    return;
+                }
+                historico.forEach(tentativa => {
+                    const opcao = document.createElement("option");
+                    opcao.value = tentativa.id;
+                    opcao.textContent = "Tentativa #" + tentativa.id + " · " + dataFormatada(tentativa.data_fim);
+                    seletor.append(opcao);
+                });
+                document.getElementById("seletorContainer").hidden = false;
+                const idSolicitado = Number(new URLSearchParams(window.location.search).get("tentativa"));
+                const escolhida = historico.find(item => Number(item.id) === idSolicitado) || historico[0];
+                seletor.value = escolhida.id;
+                await carregarTentativa(escolhida.id);
+            } catch (erro) {
+                mensagem.textContent = erro.message;
+            }
+        }
+
+        seletor.onchange = () => carregarTentativa(seletor.value);
+        iniciarDashboard();
+    </script>
 </body>
 </html>
