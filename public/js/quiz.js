@@ -10,7 +10,7 @@ let perguntas = [
         id: 2, pergunta: "Qual personagem está representado na imagem?",
         alternativaA: "Zote", alternativaB: "Quirrel", alternativaC: "Cornifer", alternativaD: "Tiso",
         alternativaCorreta: "B", dificuldade: "Fácil", tema: "Personagens", jogo: "Hollow Knight",
-        imagem: "assets/img/quirrel.png"
+        imagem: "assets/imgs/quirrel.png"
     },
     {
         id: 3, pergunta: "O trecho de áudio apresentado pertence ao confronto contra qual chefe?",
@@ -28,7 +28,7 @@ let perguntas = [
         id: 5, pergunta: "Qual personagem está representado na imagem?",
         alternativaA: "Shakra", alternativaB: "Viúva", alternativaC: "Lace", alternativaD: "Mestre da Colmeia",
         alternativaCorreta: "C", dificuldade: "Fácil", tema: "Personagens", jogo: "Silksong",
-        imagem: "assets/img/lace.png"
+        imagem: "assets/imgs/lace.png"
     },
     {
         id: 6, pergunta: "Qual é a versão aprimorada do feitiço Espírito Vingativo?",
@@ -61,7 +61,7 @@ let perguntas = [
         alternativaA: "Vender mapas das regiões", alternativaB: "Forjar ferramentas de combate",
         alternativaC: "Ensinar habilidades de movimento", alternativaD: "Administrar os bancos de rosários",
         alternativaCorreta: "A", dificuldade: "Médio", tema: "Personagens", jogo: "Silksong",
-        imagem: "assets/img/shakra.png"
+        imagem: "assets/imgs/shakra.png"
     },
     {
         id: 11, pergunta: "Onde o Cavaleiro recebe a primeira metade do amuleto Alma do Rei?",
