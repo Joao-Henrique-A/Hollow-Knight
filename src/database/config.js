@@ -9,6 +9,7 @@ var mySqlConfig = {
     port: process.env.DB_PORT
 };
 
+// Executa uma consulta e devolve uma Promise com o resultado ou o erro.
 function executar(instrucao, parametros) {
 
     if (process.env.AMBIENTE_PROCESSO !== "producao" && process.env.AMBIENTE_PROCESSO !== "desenvolvimento") {
@@ -19,6 +20,7 @@ function executar(instrucao, parametros) {
     return new Promise(function (resolve, reject) {
         var conexao = mysql.createConnection(mySqlConfig);
         conexao.connect();
+        // Os parâmetros preenchem os ? da consulta sem juntar os valores ao texto SQL.
         conexao.query(instrucao, parametros || [], function (erro, resultados) {
             conexao.end();
             if (erro) {
@@ -35,6 +37,7 @@ function executar(instrucao, parametros) {
 
 module.exports = {
     executar,
+    // Abre uma conexão usada para executar várias consultas na mesma transação.
     conectar: function () {
         return require("mysql2/promise").createConnection(mySqlConfig);
     }

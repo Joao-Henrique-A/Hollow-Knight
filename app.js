@@ -21,6 +21,7 @@ var quizRouter = require("./src/routes/quiz");
 var dashboardRouter = require("./src/routes/dashboard");
 
 
+// Permite receber dados em JSON e disponibiliza os arquivos da pasta public.
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use("/vendor/chart.js", express.static(path.join(__dirname, "node_modules/chart.js/dist")));
@@ -28,6 +29,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 app.use(cors());
 
+// Cada endereço encaminha a requisição para o arquivo de rotas correspondente.
 app.use("/", indexRouter);
 app.use("/usuarios", usuarioRouter);
 app.use("/quiz", quizRouter);

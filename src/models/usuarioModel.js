@@ -1,6 +1,7 @@
 var database = require("../database/config")
 
 function autenticar(email, senha) {
+    // Busca o usuário com os dados informados no login.
     var instrucaoSql = `
         SELECT idUsuario, nome, email as infoUsuario FROM usuario WHERE email = ? AND senha = ?;
     `;

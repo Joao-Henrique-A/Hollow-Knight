@@ -1,6 +1,7 @@
 var tentativaModel = require("../models/tentativaModel");
 
 function iniciar(req, res) {
+    // req.params recebe o ID presente na URL da rota.
     var idUsuario = Number(req.params.idUsuario);
     tentativaModel.criar(idUsuario)
         .then(function (tentativa) {
@@ -18,6 +19,7 @@ function textoValido(texto, limite) {
 
 function finalizar(req, res) {
     var idUsuario = Number(req.params.idUsuario);
+    // req.body contém a tentativa e as respostas enviadas pela página do quiz.
     var idTentativa = Number(req.body.idTentativa);
     var respostas = req.body.respostas;
 
@@ -25,6 +27,7 @@ function finalizar(req, res) {
         return res.status(400).json({ mensagem: "Responda a todas as questões antes de finalizar." });
     }
 
+    // Verifica se as 20 perguntas estão em ordem, com cinco questões por nível.
     var niveis = ["Fácil", "Médio", "Difícil", "Especialista"];
     var alternativas = ["A", "B", "C", "D"];
     var respostaInvalida = respostas.some(function (resposta, indice) {
@@ -44,6 +47,7 @@ function finalizar(req, res) {
         return res.status(400).json({ mensagem: "Respostas inválidas ou questões fora de ordem." });
     }
 
+    // O model grava os dados; then responde ao navegador e catch trata erros.
     tentativaModel.finalizar(idUsuario, idTentativa, respostas)
         .then(function (id) {
             res.json({ id: id });
@@ -68,6 +72,7 @@ function listar(req, res) {
 
 function detalhes(req, res) {
     var idUsuario = Number(req.params.idUsuario);
+    // Além do usuário, a dashboard informa qual tentativa deseja consultar.
     var id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ mensagem: "Tentativa inválida." });
 
