@@ -1,67 +1,97 @@
 var database = require("../database/config");
 
 function criar(idUsuario) {
-    return database.executar("INSERT INTO tentativas (id_usuario) VALUES (?)", [idUsuario]);
+    var instrucaoSql = "INSERT INTO tentativas (id_usuario) VALUES (?)";
+    return database.executar(instrucaoSql, [idUsuario]);
 }
 
-async function finalizar(idUsuario, idTentativa, respostas) {
-    var conexao = await database.conectar();
-    try {
-        await conexao.beginTransaction();
-        var [tentativas] = await conexao.execute(
-            "SELECT id, data_fim FROM tentativas WHERE id = ? AND id_usuario = ? FOR UPDATE",
-            [idTentativa, idUsuario]
-        );
-        if (!tentativas.length) throw new Error("Tentativa não encontrada.");
+function finalizar(idUsuario, idTentativa, respostas) {
+    return database.conectar().then(function (conexao) {
+        return conexao.beginTransaction()
+            .then(function () {
+                var instrucaoSql = "SELECT id, data_fim FROM tentativas WHERE id = ? AND id_usuario = ? FOR UPDATE";
+                return conexao.execute(instrucaoSql, [idTentativa, idUsuario]);
+            })
+            .then(function (resultado) {
+                var tentativas = resultado[0];
+                if (!tentativas.length) throw new Error("Tentativa não encontrada.");
 
-        // Uma repetição da requisição após a confirmação não cria outra tentativa.
-        if (!tentativas[0].data_fim) {
-            for (var resposta of respostas) {
-                var [insercao] = await conexao.execute(
-                    `INSERT INTO respostas_usuario (id_tentativa, id_pergunta, resposta_escolhida, acertou)
-                     SELECT ?, id, ?, resposta_correta = ? FROM perguntas WHERE id = ?`,
-                    [idTentativa, resposta.alternativa, resposta.alternativa, resposta.idPergunta]
-                );
-                if (insercao.affectedRows !== 1) throw new Error("Pergunta não encontrada.");
-            }
-            var [totais] = await conexao.execute(
-                "SELECT COUNT(*) AS total, COALESCE(SUM(acertou), 0) AS acertos FROM respostas_usuario WHERE id_tentativa = ?",
-                [idTentativa]
-            );
-            await conexao.execute(
-                `UPDATE tentativas SET data_fim = NOW(), pontuacao = ?, quantidade_acertos = ?, quantidade_erros = ?
-                 WHERE id = ? AND id_usuario = ?`,
-                [totais[0].acertos, totais[0].acertos, totais[0].total - totais[0].acertos, idTentativa, idUsuario]
-            );
-        }
-        await conexao.commit();
-        return idTentativa;
-    } catch (erro) {
-        await conexao.rollback();
-        throw erro;
-    } finally {
-        await conexao.end();
-    }
+                // Uma repetição após a confirmação não grava as respostas novamente.
+                if (tentativas[0].data_fim) return;
+
+                // Encadeia as gravações para salvar uma resposta de cada vez na mesma transação.
+                var operacoes = Promise.resolve();
+                respostas.forEach(function (resposta) {
+                    operacoes = operacoes.then(function () {
+                        var pergunta = resposta.pergunta;
+                        // Guarda uma cópia da questão para preservar os dados desta tentativa no histórico.
+                        var instrucaoSql = `INSERT INTO perguntas
+                            (enunciado, alternativa_a, alternativa_b, alternativa_c, alternativa_d,
+                             resposta_correta, nivel, assunto, jogo, imagem, audio)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+                        return conexao.execute(instrucaoSql, [pergunta.pergunta, pergunta.alternativaA,
+                            pergunta.alternativaB, pergunta.alternativaC, pergunta.alternativaD,
+                            pergunta.alternativaCorreta, pergunta.dificuldade, pergunta.tema, pergunta.jogo,
+                            pergunta.imagem || null, pergunta.audio || null])
+                            .then(function (resultadoPergunta) {
+                                var idPergunta = resultadoPergunta[0].insertId;
+                                var acertou = resposta.alternativa === pergunta.alternativaCorreta ? 1 : 0;
+                                var instrucaoResposta = `INSERT INTO respostas_usuario
+                                    (id_tentativa, id_pergunta, resposta_escolhida, acertou) VALUES (?, ?, ?, ?)`;
+                                return conexao.execute(instrucaoResposta, [idTentativa, idPergunta, resposta.alternativa, acertou]);
+                            });
+                    });
+                });
+
+                return operacoes
+                    .then(function () {
+                        var instrucaoSql = "SELECT COUNT(*) AS total, COALESCE(SUM(acertou), 0) AS acertos FROM respostas_usuario WHERE id_tentativa = ?";
+                        return conexao.execute(instrucaoSql, [idTentativa]);
+                    })
+                    .then(function (resultadoTotais) {
+                        var totais = resultadoTotais[0][0];
+                        var instrucaoSql = `UPDATE tentativas SET data_fim = NOW(), pontuacao = ?, quantidade_acertos = ?, quantidade_erros = ?
+                            WHERE id = ? AND id_usuario = ?`;
+                        return conexao.execute(instrucaoSql, [totais.acertos, totais.acertos, totais.total - totais.acertos, idTentativa, idUsuario]);
+                    });
+            })
+            .then(function () {
+                return conexao.commit().then(function () {
+                    return idTentativa;
+                });
+            })
+            .catch(function (erro) {
+                return conexao.rollback().then(function () {
+                    throw erro;
+                });
+            })
+            .finally(function () {
+                // A conexão deve ser fechada tanto no sucesso quanto no erro.
+                return conexao.end();
+            });
+    });
 }
 
 function listar(idUsuario) {
-    return database.executar(
-        `SELECT t.id, t.data_fim, COUNT(r.id) AS total, COALESCE(SUM(r.acertou), 0) AS acertos
+    var instrucaoSql = `SELECT t.id, t.data_fim, COUNT(r.id) AS total, COALESCE(SUM(r.acertou), 0) AS acertos
          FROM tentativas t JOIN respostas_usuario r ON r.id_tentativa = t.id
          WHERE t.id_usuario = ? AND t.data_fim IS NOT NULL
-         GROUP BY t.id, t.data_fim ORDER BY t.data_fim DESC, t.id DESC`, [idUsuario]
-    );
+         GROUP BY t.id, t.data_fim ORDER BY t.data_fim DESC, t.id DESC`;
+    return database.executar(instrucaoSql, [idUsuario]);
 }
 
 function detalhes(idUsuario, idTentativa) {
-    return database.executar(
-        `SELECT p.jogo, p.assunto, p.nivel, r.acertou
+    var instrucaoSql = `SELECT p.jogo, p.assunto, p.nivel, r.acertou
          FROM respostas_usuario r
          JOIN tentativas t ON t.id = r.id_tentativa
          JOIN perguntas p ON p.id = r.id_pergunta
-         WHERE t.id_usuario = ? AND t.id = ? AND t.data_fim IS NOT NULL`,
-        [idUsuario, idTentativa]
-    );
+         WHERE t.id_usuario = ? AND t.id = ? AND t.data_fim IS NOT NULL`;
+    return database.executar(instrucaoSql, [idUsuario, idTentativa]);
 }
 
-module.exports = { criar, finalizar, listar, detalhes };
+module.exports = {
+    criar,
+    finalizar,
+    listar,
+    detalhes
+};

@@ -17,8 +17,8 @@ var app = express();
 
 var indexRouter = require("./src/routes/index");
 var usuarioRouter = require("./src/routes/usuarios");
-let quizRouter = require("./src/routes/quiz");
-let dashboardRouter = require("./src/routes/dashboard");
+var quizRouter = require("./src/routes/quiz");
+var dashboardRouter = require("./src/routes/dashboard");
 
 
 app.use(express.json());

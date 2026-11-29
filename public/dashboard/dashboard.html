@@ -85,16 +85,11 @@
         let historico = [];
         let ultimaRequisicao = 0;
 
-        async function buscar(url) {
-            const resposta = await fetch(url, {
-                headers: { "X-Usuario-Id": localStorage.getItem("idUsuario") || "" }
+        function buscar(url) {
+            return fetch(url).then(function (resposta) {
+                if (!resposta.ok) throw new Error("Não foi possível carregar os dados. Tente novamente.");
+                return resposta.json();
             });
-            if (resposta.status === 401) {
-                window.location.href = "../login.html";
-                throw new Error("Faça login para continuar.");
-            }
-            if (!resposta.ok) throw new Error("Não foi possível carregar os dados. Tente novamente.");
-            return resposta.json();
         }
 
         function dataFormatada(data) {
@@ -196,64 +191,69 @@
             });
         }
 
-        async function carregarTentativa(id) {
+        function carregarTentativa(id) {
             const requisicao = ++ultimaRequisicao;
             mensagem.hidden = false;
             mensagem.textContent = "Carregando tentativa...";
             conteudo.hidden = true;
-            try {
-                const dados = await buscar("/dashboard-api/tentativas/" + encodeURIComponent(id));
-                if (requisicao !== ultimaRequisicao) return;
-                const respostas = dados.respostas;
-                const porJogo = agrupar(respostas, "jogo", nomesJogos);
-                const porAssunto = agrupar(respostas, "assunto", assuntos);
-                const porNivel = agrupar(respostas, "nivel", niveis);
-                const acertos = respostas.filter(resposta => Number(resposta.acertou) === 1).length;
-                mostrarRanking(porJogo, true, "melhorJogo", "melhorJogoDetalhe");
-                mostrarRanking(porAssunto, true, "melhorCategoria", "melhorCategoriaDetalhe");
-                mostrarRanking(porAssunto, false, "piorCategoria", "piorCategoriaDetalhe");
-                document.getElementById("questoesCorretas").textContent = acertos + "/" + respostas.length;
-                document.getElementById("aproveitamento").textContent = percentual(acertos * 100 / respostas.length) + " de aproveitamento";
-                conteudo.hidden = false;
-                mostrarGrafico("dificuldades", "bar", porNivel, ["#8accc0", "#a9c9e8", "#b9a8e4", "#e3a39b"]);
-                mostrarGrafico("graficoRadar", "radar", porAssunto);
-                document.getElementById("avisoRadar").textContent = porAssunto.some(item => !item.total)
-                    ? "O preenchimento aparece quando há questões em todos os assuntos." : "";
-                mostrarHistorico(id);
-                mensagem.hidden = true;
-            } catch (erro) {
-                if (requisicao === ultimaRequisicao) {
-                    conteudo.hidden = true;
-                    mensagem.textContent = erro.message;
-                }
-            }
+            const idUsuario = localStorage.getItem("idUsuario");
+            return buscar("/dashboard-api/tentativas/" + encodeURIComponent(idUsuario) + "/" + encodeURIComponent(id))
+                .then(function (dados) {
+                    if (requisicao !== ultimaRequisicao) return;
+                    const respostas = dados.respostas;
+                    const porJogo = agrupar(respostas, "jogo", nomesJogos);
+                    const porAssunto = agrupar(respostas, "assunto", assuntos);
+                    const porNivel = agrupar(respostas, "nivel", niveis);
+                    const acertos = respostas.filter(resposta => Number(resposta.acertou) === 1).length;
+                    mostrarRanking(porJogo, true, "melhorJogo", "melhorJogoDetalhe");
+                    mostrarRanking(porAssunto, true, "melhorCategoria", "melhorCategoriaDetalhe");
+                    mostrarRanking(porAssunto, false, "piorCategoria", "piorCategoriaDetalhe");
+                    document.getElementById("questoesCorretas").textContent = acertos + "/" + respostas.length;
+                    document.getElementById("aproveitamento").textContent = percentual(acertos * 100 / respostas.length) + " de aproveitamento";
+                    conteudo.hidden = false;
+                    mostrarGrafico("dificuldades", "bar", porNivel, ["#8accc0", "#a9c9e8", "#b9a8e4", "#e3a39b"]);
+                    mostrarGrafico("graficoRadar", "radar", porAssunto);
+                    document.getElementById("avisoRadar").textContent = porAssunto.some(item => !item.total)
+                        ? "O preenchimento aparece quando há questões em todos os assuntos." : "";
+                    mostrarHistorico(id);
+                    mensagem.hidden = true;
+                })
+                .catch(function (erro) {
+                    if (requisicao === ultimaRequisicao) {
+                        conteudo.hidden = true;
+                        mensagem.textContent = erro.message;
+                    }
+                });
         }
 
-        async function iniciarDashboard() {
-            try {
-                historico = await buscar("/dashboard-api/tentativas");
-                if (!historico.length) {
-                    mensagem.textContent = "Você ainda não concluiu nenhum quiz. ";
-                    const link = document.createElement("a");
-                    link.href = "../quiz.html";
-                    link.textContent = "Começar uma tentativa";
-                    mensagem.append(link);
-                    return;
-                }
-                historico.forEach(tentativa => {
-                    const opcao = document.createElement("option");
-                    opcao.value = tentativa.id;
-                    opcao.textContent = "Tentativa #" + tentativa.id + " · " + dataFormatada(tentativa.data_fim);
-                    seletor.append(opcao);
+        function iniciarDashboard() {
+            const idUsuario = localStorage.getItem("idUsuario");
+            buscar("/dashboard-api/tentativas/" + encodeURIComponent(idUsuario))
+                .then(function (tentativas) {
+                    historico = tentativas;
+                    if (!historico.length) {
+                        mensagem.textContent = "Você ainda não concluiu nenhum quiz. ";
+                        const link = document.createElement("a");
+                        link.href = "../quiz.html";
+                        link.textContent = "Começar uma tentativa";
+                        mensagem.append(link);
+                        return;
+                    }
+                    historico.forEach(tentativa => {
+                        const opcao = document.createElement("option");
+                        opcao.value = tentativa.id;
+                        opcao.textContent = "Tentativa #" + tentativa.id + " · " + dataFormatada(tentativa.data_fim);
+                        seletor.append(opcao);
+                    });
+                    document.getElementById("seletorContainer").hidden = false;
+                    const idSolicitado = Number(new URLSearchParams(window.location.search).get("tentativa"));
+                    const escolhida = historico.find(item => Number(item.id) === idSolicitado) || historico[0];
+                    seletor.value = escolhida.id;
+                    return carregarTentativa(escolhida.id);
+                })
+                .catch(function (erro) {
+                    mensagem.textContent = erro.message;
                 });
-                document.getElementById("seletorContainer").hidden = false;
-                const idSolicitado = Number(new URLSearchParams(window.location.search).get("tentativa"));
-                const escolhida = historico.find(item => Number(item.id) === idSolicitado) || historico[0];
-                seletor.value = escolhida.id;
-                await carregarTentativa(escolhida.id);
-            } catch (erro) {
-                mensagem.textContent = erro.message;
-            }
         }
 
         seletor.onchange = () => carregarTentativa(seletor.value);
